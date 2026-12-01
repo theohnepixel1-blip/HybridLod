@@ -40,10 +40,10 @@ string(REGEX REPLACE "(^| )--no-undefined( |$)" "\\1" CMAKE_SHARED_LINKER_FLAGS 
 set(MOD_ID "hybridlod" CACHE STRING "LeviLauncher package directory")
 set(MOD_NAME "HybridLOD" CACHE STRING "LeviLauncher display name")
 set(MOD_AUTHOR "theohnepixel1-blip" CACHE STRING "Mod author")
-set(MOD_VERSION "0.5.1" CACHE STRING "Mod version")
+set(MOD_VERSION "0.5.2" CACHE STRING "Mod version")
 set(MOD_LIBRARY_NAME "hybridlod" CACHE STRING "Native library name")
-# Empty = all versions. Also list common 1.26.66 forms for strict matchers.
-set(MOD_MINECRAFT_VERSIONS "[]" CACHE STRING "Supported Bedrock versions (empty = all)")
+# LeviLauncher range syntax: ">=1.26.45" means 1.26.45 and every newer version.
+set(MOD_MINECRAFT_VERSIONS "[\">=1.26.45\"]" CACHE STRING "Supported Bedrock versions")
 set(MOD_ICON "" CACHE STRING "Optional icon path")
 set(LEVI_PACKAGE_CONFIG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/config" CACHE PATH "Generated typed config directory")
 
