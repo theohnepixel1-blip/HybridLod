@@ -70,11 +70,6 @@ FetchContent_MakeAvailable(preloader_android nlohmann_json boost_pfr magic_enum 
 FetchContent_GetProperties(preloader_android)
 set(LEVI_PRELOADER_INCLUDE_DIR "${preloader_android_SOURCE_DIR}/include")
 
-add_executable(levi_config_generator src/config_generator.cpp src/mod/Config.cpp)
-target_include_directories(levi_config_generator PRIVATE src "${LEVI_PRELOADER_INCLUDE_DIR}")
-target_compile_definitions(levi_config_generator PRIVATE PL_CONFIG_NO_RUNTIME)
-target_link_libraries(levi_config_generator PRIVATE nlohmann_json::nlohmann_json Boost::pfr magic_enum::magic_enum)
-
 if(NOT EXISTS "${LEVI_PACKAGE_CONFIG_DIR}/config.json" OR NOT EXISTS "${LEVI_PACKAGE_CONFIG_DIR}/config.schema.json")
     message(FATAL_ERROR "Run scripts/package.sh to generate config before Android configure.")
 endif()
@@ -93,7 +88,13 @@ endif()
 find_library(android-log log REQUIRED)
 target_link_libraries(hybridlod PRIVATE ${android-log})
 target_compile_options(hybridlod PRIVATE -Wall -Wextra -Wpedantic -fvisibility=hidden -fvisibility-inlines-hidden)
-target_link_options(hybridlod PRIVATE "-Wl,-z,max-page-size=16384")
+
+# Preloader APIs (NativeMod, hook, resolveSignature, ModMenu) are provided by
+# LeviLauncher at load time. NDK defaults to --no-undefined which breaks that.
+target_link_options(hybridlod PRIVATE
+    "-Wl,-z,max-page-size=16384"
+    "-Wl,--allow-shlib-undefined"
+)
 
 configure_file(manifest.json.in "${CMAKE_CURRENT_BINARY_DIR}/manifest.json" @ONLY)
 set(PACKAGE_DIR "${CMAKE_CURRENT_BINARY_DIR}/package/hybridlod")
