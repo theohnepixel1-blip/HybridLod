@@ -61,11 +61,14 @@ void LodManager::requestAround(const PlayerView& view) {
 
     const ChunkPos center{view.chunkX, view.chunkZ};
     const auto range = static_cast<std::int32_t>(cfg.lodDistanceChunks);
+    // Skip near ring: vanilla already draws these. LODs only beyond typical mobile RD.
+    constexpr std::int32_t kMinLodRing = 8;
 
     for (std::int32_t dz = -range; dz <= range; ++dz) {
         for (std::int32_t dx = -range; dx <= range; ++dx) {
             const ChunkPos pos{center.x + dx, center.z + dz};
             const auto dist = chebyshev(center, pos);
+            if (dist < static_cast<std::uint32_t>(kMinLodRing)) continue;
             if (dist > cfg.lodDistanceChunks) continue;
 
             const auto step = chooseLodStep(dist, cfg.lodDistanceChunks);

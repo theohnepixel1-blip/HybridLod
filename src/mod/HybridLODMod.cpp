@@ -80,15 +80,17 @@ bool HybridLODMod::enable() {
     manager_->setWorldKey(hybridlod::bridge::currentWorldKey());
 
     if (!hybridlod::bridge::installHooks(*manager_)) {
-        self_.getLogger().warn(
-            "HybridLOD hooks failed to install; core is running but will receive no chunks");
+        self_.getLogger().error(
+            "HybridLOD: CRITICAL — ClientInstanceUpdate hook failed. "
+            "No player ticks, no LOD generation. Check logcat for resolve lines.");
+    } else {
+        self_.getLogger().info(
+            "HybridLOD enabled: LOD ring starts at 8 chunks, distance={}. "
+            "Lower vanilla render distance to ~8 so far LODs are visible.",
+            config_.lodDistanceChunks);
     }
 
     registerModMenu();
-
-    self_.getLogger().warn(
-        "HybridLOD core enabled. Fill hybridlod::bridge::* with version-pinned "
-        "chunk capture and renderer code to draw distant terrain.");
     return true;
 }
 
@@ -117,9 +119,9 @@ bool HybridLODMod::unload() {
 void HybridLODMod::registerModMenu() {
 #if HYBRIDLOD_HAS_MODMENU
     try {
-        pl::modmenu::ModuleBuilder("hybridlod.core", "HybridLOD")
+        (void)pl::modmenu::ModuleBuilder("hybridlod.core", "HybridLOD")
             .modId(self_.getId())
-            .description("Distant terrain LOD (scaffold). Enable after installing game hooks.")
+            .description("Distant terrain LOD. Set vanilla RD low (~8) so far LODs show.")
             .defaultEnabled(config_.enabled)
             .config("lodDistanceChunks", "LOD Distance (chunks)",
                     pl::modmenu::ConfigType::SliderInt,
@@ -140,8 +142,8 @@ void HybridLODMod::registerModMenu() {
 }
 
 void HybridLODMod::onMeshReady(hybridlod::LodMesh mesh) {
-    self_.getLogger().debug(
-        "LOD mesh ready chunk ({}, {}) step={} verts={}",
+    self_.getLogger().info(
+        "HybridLOD mesh ready chunk ({}, {}) step={} verts={}",
         mesh.position.x, mesh.position.z, mesh.step, mesh.vertices.size());
     hybridlod::bridge::registerMesh(std::move(mesh));
 }
