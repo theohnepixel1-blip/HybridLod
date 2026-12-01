@@ -1,0 +1,10 @@
+build/
+build-*/
+.idea/
+.vscode/
+*.user
+*.o
+*.a
+*.so
+config/
+.DS_Store
