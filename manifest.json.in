@@ -1,7 +1,10 @@
 {
+  "type": "preload-native",
   "name": "@MOD_NAME@",
-  "entry": "@MOD_LIBRARY_NAME@",
-  "version": "@MOD_VERSION@",
   "author": "@MOD_AUTHOR@",
-  "minecraft_versions": @MOD_MINECRAFT_VERSIONS@
+  "version": "@MOD_VERSION@",
+  "entry": "lib@MOD_LIBRARY_NAME@.so",
+  "minecraft_versions": @MOD_MINECRAFT_VERSIONS@,
+  "overwrite_files": [],
+  "overwrite_folders": []
 }

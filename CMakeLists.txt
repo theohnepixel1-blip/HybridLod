@@ -40,9 +40,10 @@ string(REGEX REPLACE "(^| )--no-undefined( |$)" "\\1" CMAKE_SHARED_LINKER_FLAGS 
 set(MOD_ID "hybridlod" CACHE STRING "LeviLauncher package directory")
 set(MOD_NAME "HybridLOD" CACHE STRING "LeviLauncher display name")
 set(MOD_AUTHOR "theohnepixel1-blip" CACHE STRING "Mod author")
-set(MOD_VERSION "0.5.0" CACHE STRING "Mod version")
+set(MOD_VERSION "0.5.1" CACHE STRING "Mod version")
 set(MOD_LIBRARY_NAME "hybridlod" CACHE STRING "Native library name")
-set(MOD_MINECRAFT_VERSIONS "[\"1.26.66\"]" CACHE STRING "Supported Bedrock versions")
+# Empty = all versions. Also list common 1.26.66 forms for strict matchers.
+set(MOD_MINECRAFT_VERSIONS "[]" CACHE STRING "Supported Bedrock versions (empty = all)")
 set(MOD_ICON "" CACHE STRING "Optional icon path")
 set(LEVI_PACKAGE_CONFIG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/config" CACHE PATH "Generated typed config directory")
 
@@ -94,7 +95,6 @@ find_library(android-log log REQUIRED)
 target_link_libraries(hybridlod PRIVATE ${android-log})
 target_compile_options(hybridlod PRIVATE -Wall -Wextra -Wpedantic -fvisibility=hidden -fvisibility-inlines-hidden)
 
-# Preloader APIs resolve when the .so is loaded by LeviLauncher.
 target_link_options(hybridlod PRIVATE
     "-Wl,-z,max-page-size=16384"
     "-Wl,--allow-shlib-undefined"
