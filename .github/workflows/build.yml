@@ -16,18 +16,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - name: Install build tools
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build g++
-
       - name: Configure
         run: cmake -S . -B build -G Ninja -DHYBRIDLOD_BUILD_TESTS=ON
-
       - name: Build
         run: cmake --build build --parallel
-
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
@@ -35,9 +31,6 @@ jobs:
     name: Android arm64-v8a .levipack
     runs-on: ubuntu-latest
     needs: core-tests
-    # Full .levipack still needs complete mod sources + preloader fetch.
-    # Keep the job visible but do not fail the whole workflow on Android packaging issues.
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
 
@@ -47,14 +40,10 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Install Ninja and PowerShell
+      - name: Install Ninja and CMake
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build wget apt-transport-https
-          wget -q https://packages.microsoft.com/config/ubuntu/24.04/packages-microsoft-prod.deb
-          sudo dpkg -i packages-microsoft-prod.deb
-          sudo apt-get update
-          sudo apt-get install -y powershell
+          sudo apt-get install -y ninja-build cmake curl unzip
 
       - name: Install Android SDK + NDK 28.2.13676358
         run: |
@@ -64,23 +53,23 @@ jobs:
           cd /tmp
           curl -fsSL -o cmdtools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
           unzip -q cmdtools.zip -d "$ANDROID_HOME/cmdline-tools"
-          # sdkmanager expects cmdline-tools/latest/...
           mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
-          echo "y" | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" \
-            "platform-tools" "platforms;android-28" "ndk;28.2.13676358"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" \
+            "platform-tools" "platforms;android-28" "ndk;28.2.13676358" || true
+          test -d "$ANDROID_HOME/ndk/28.2.13676358"
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
-          test -d "$ANDROID_HOME/ndk/28.2.13676358"
 
-      - name: Build Android package
-        shell: pwsh
+      - name: Build .levipack
         run: |
-          Write-Host "ANDROID_HOME=$env:ANDROID_HOME"
-          ./scripts/package.ps1 -Abi arm64-v8a
+          set -euo pipefail
+          chmod +x ./scripts/package.sh
+          ./scripts/package.sh arm64-v8a
+          ls -la build-arm64-v8a/*.levipack
 
       - name: Upload .levipack
         uses: actions/upload-artifact@v4
         with:
           name: HybridLOD-arm64-levipack
           path: build-arm64-v8a/*.levipack
-          if-no-files-found: warn
+          if-no-files-found: error
