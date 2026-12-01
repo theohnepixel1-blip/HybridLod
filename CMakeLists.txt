@@ -32,6 +32,11 @@ if(NOT ANDROID)
     return()
 endif()
 
+# NDK injects -Wl,--no-undefined; LeviLauncher provides pl::* at load time.
+string(REPLACE "-Wl,--no-undefined" "" CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS}")
+string(REPLACE "--no-undefined" "" CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS}")
+set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,--allow-shlib-undefined")
+
 set(MOD_ID "hybridlod" CACHE STRING "LeviLauncher package directory")
 set(MOD_NAME "HybridLOD" CACHE STRING "LeviLauncher display name")
 set(MOD_AUTHOR "theohnepixel1-blip" CACHE STRING "Mod author")
@@ -88,9 +93,6 @@ endif()
 find_library(android-log log REQUIRED)
 target_link_libraries(hybridlod PRIVATE ${android-log})
 target_compile_options(hybridlod PRIVATE -Wall -Wextra -Wpedantic -fvisibility=hidden -fvisibility-inlines-hidden)
-
-# Preloader APIs (NativeMod, hook, resolveSignature, ModMenu) are provided by
-# LeviLauncher at load time. NDK defaults to --no-undefined which breaks that.
 target_link_options(hybridlod PRIVATE
     "-Wl,-z,max-page-size=16384"
     "-Wl,--allow-shlib-undefined"
