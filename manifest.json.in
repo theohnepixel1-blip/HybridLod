@@ -1,0 +1,7 @@
+{
+  "name": "@MOD_NAME@",
+  "entry": "@MOD_LIBRARY_NAME@",
+  "version": "@MOD_VERSION@",
+  "author": "@MOD_AUTHOR@",
+  "minecraft_versions": @MOD_MINECRAFT_VERSIONS@
+}
