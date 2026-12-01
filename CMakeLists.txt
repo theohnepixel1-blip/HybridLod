@@ -32,10 +32,10 @@ if(NOT ANDROID)
     return()
 endif()
 
-# NDK injects -Wl,--no-undefined; LeviLauncher provides pl::* at load time.
-string(REPLACE "-Wl,--no-undefined" "" CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS}")
-string(REPLACE "--no-undefined" "" CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS}")
-set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,--allow-shlib-undefined")
+# NDK adds -Wl,--no-undefined which blocks LeviLauncher runtime symbols (pl::*).
+# Only strip the exact flag; do NOT touch --no-undefined-version.
+string(REGEX REPLACE "(^| )-Wl,--no-undefined( |$)" "\\1" CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS}")
+string(REGEX REPLACE "(^| )--no-undefined( |$)" "\\1" CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS}")
 
 set(MOD_ID "hybridlod" CACHE STRING "LeviLauncher package directory")
 set(MOD_NAME "HybridLOD" CACHE STRING "LeviLauncher display name")
@@ -93,6 +93,8 @@ endif()
 find_library(android-log log REQUIRED)
 target_link_libraries(hybridlod PRIVATE ${android-log})
 target_compile_options(hybridlod PRIVATE -Wall -Wextra -Wpedantic -fvisibility=hidden -fvisibility-inlines-hidden)
+
+# Preloader APIs resolve when the .so is loaded by LeviLauncher.
 target_link_options(hybridlod PRIVATE
     "-Wl,-z,max-page-size=16384"
     "-Wl,--allow-shlib-undefined"
