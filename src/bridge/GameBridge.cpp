@@ -37,7 +37,6 @@ constexpr std::string_view kSigTessellatorVertex =
     "? ? ? D1 ? ? ? FD ? ? ? 6D ? ? ? A9 ? ? ? A9 ? ? ? A9 ? ? ? A9 ? ? ? A9 ? ? ? A9 ? ? ? 91 5B D0 3B D5 ? ? ? F9 ? ? ? F9";
 constexpr std::string_view kSigRenderMesh =
     "? ? ? A9 ? ? ? F9 ? ? ? A9 ? ? ? A9 ? ? ? A9 FD 03 00 91 ? ? ? D1 58 D0 3B D5 F7 03 00 AA E0 03 01 AA ? ? ? F9 F4 03 04 AA";
-// Prefer *2 if present (BedrockTools chunkborder).
 constexpr std::string_view kSigRenderMesh2 =
     "? ? ? A9 ? ? ? F9 ? ? ? A9 ? ? ? A9 ? ? ? A9 FD 03 00 91 ? ? ? D1 58 D0 3B D5 F7 03 00 AA";
 
@@ -88,8 +87,9 @@ bool g_haveView = false;
 void* g_lastBlockSource = nullptr;
 Resolved g_resolved{};
 std::atomic<std::uint32_t> g_tickCounter{0};
+std::atomic<std::uint32_t> g_captureOk{0};
+std::atomic<std::uint32_t> g_captureFail{0};
 
-// ---- mesh registry ----
 struct ChunkKeyHash {
     std::size_t operator()(ChunkPos p) const noexcept {
         return (static_cast<std::size_t>(static_cast<std::uint32_t>(p.x)) << 32) ^
@@ -158,9 +158,9 @@ std::uint32_t colourForHeight(float h, int minY, int maxY) {
     float t = 0.f;
     if (maxY > minY) t = (h - static_cast<float>(minY)) / static_cast<float>(maxY - minY);
     t = std::clamp(t, 0.f, 1.f);
-    const auto r = static_cast<std::uint32_t>(40 + t * 80);
-    const auto g = static_cast<std::uint32_t>(90 + t * 100);
-    const auto b = static_cast<std::uint32_t>(40 + (1.f - t) * 40);
+    const auto r = static_cast<std::uint32_t>(30 + t * 120);
+    const auto g = static_cast<std::uint32_t>(140 + t * 80);
+    const auto b = static_cast<std::uint32_t>(50 + (1.f - t) * 60);
     return r | (g << 8) | (b << 16) | (0xffu << 24);
 }
 
@@ -194,6 +194,25 @@ void hookedClientInstanceUpdate(void* self, int a, int b) {
         g_manager->onPlayerTick(view);
     }
     g_manager->pumpResults();
+    if ((n % 200u) == 0u) {
+        auto* mod = ll::mod::NativeMod::current();
+        if (mod) {
+            std::size_t meshCount = 0;
+            {
+                std::lock_guard lock(g_meshMutex);
+                meshCount = g_meshes.size();
+            }
+            mod->getLogger().info(
+                "HybridLOD status: meshes={} pending={} playerChunk=({},{}) blockSource={} renderOk={} captureOk={} captureFail={}",
+                meshCount,
+                g_manager->pendingJobs(),
+                view.chunkX, view.chunkZ,
+                g_lastBlockSource != nullptr,
+                g_tessBegin && g_tessVertex && g_renderMesh && g_origRenderLevel,
+                g_captureOk.load(),
+                g_captureFail.load());
+        }
+    }
 }
 
 void drawMeshes(void* levelRenderer, void* screenContext) {
@@ -216,7 +235,6 @@ void drawMeshes(void* levelRenderer, void* screenContext) {
 
     void* matInner = reinterpret_cast<void*>(lrp + off::LevelRendererPlayer_SelectionMat);
 
-    // Snapshot meshes under lock, draw outside lock
     std::vector<LodMesh const*> batch;
     {
         std::lock_guard lock(g_meshMutex);
@@ -225,28 +243,24 @@ void drawMeshes(void* levelRenderer, void* screenContext) {
     }
     if (batch.empty()) return;
 
-    // Cap work per frame to avoid hitching
-    constexpr std::size_t kMaxMeshesPerFrame = 48;
+    constexpr std::size_t kMaxMeshesPerFrame = 64;
     const std::size_t count = std::min(batch.size(), kMaxMeshesPerFrame);
 
     for (std::size_t mi = 0; mi < count; ++mi) {
         const LodMesh& mesh = *batch[mi];
         if (mesh.indices.empty() || mesh.vertices.empty()) continue;
 
-        const int vcount = static_cast<int>(mesh.indices.size()); // expanded verts
-        // Mode 3 = triangle list (matches BedrockTools-style tess usage)
+        const int vcount = static_cast<int>(mesh.indices.size());
         g_tessBegin(tessPtr, nullptr, 3, vcount, 0);
 
-        // One colour for the whole mesh (average first vertex) — then per-vertex if needed
         for (std::uint32_t idx : mesh.indices) {
             if (idx >= mesh.vertices.size()) continue;
             const Vertex& v = mesh.vertices[idx];
             const float r = ((v.color) & 0xff) / 255.f;
             const float g = ((v.color >> 8) & 0xff) / 255.f;
             const float b = ((v.color >> 16) & 0xff) / 255.f;
-            const float a = ((v.color >> 24) & 0xff) / 255.f;
-            g_tessColor(tessPtr, r, g, b, a * 0.85f);
-            g_tessVertex(tessPtr, v.x - camX, v.y - camY, v.z - camZ);
+            g_tessColor(tessPtr, r, g, b, 1.0f);
+            g_tessVertex(tessPtr, v.x - camX, (v.y + 0.15f) - camY, v.z - camZ);
         }
 
         char pad[0x58];
@@ -260,7 +274,6 @@ void hookedRenderLevel(void* self, void* screenContext, void* a3) {
     try {
         drawMeshes(self, screenContext);
     } catch (...) {
-        // never let render exceptions kill the game
     }
 }
 
@@ -294,7 +307,10 @@ std::string currentWorldKey() { return "world"; }
 
 std::optional<ChunkSnapshot> tryCaptureChunk(ChunkPos pos) {
     void* bs = g_lastBlockSource;
-    if (!bs || (!g_getBlock && !g_isSolid)) return std::nullopt;
+    if (!bs || (!g_getBlock && !g_isSolid)) {
+        g_captureFail.fetch_add(1);
+        return std::nullopt;
+    }
 
     short maxH = 320;
     short minH = -64;
@@ -318,6 +334,7 @@ std::optional<ChunkSnapshot> tryCaptureChunk(ChunkPos pos) {
                 colourForHeight(static_cast<float>(h), minH, maxH);
         }
     }
+    g_captureOk.fetch_add(1);
     return snap;
 }
 
@@ -376,6 +393,8 @@ bool installHooks(LodManager& manager) {
             reinterpret_cast<pl::memory::FuncPtr*>(&g_origCIUpdate));
         ok = g_ciUpdateHook.installed();
         log.info("HybridLOD: ClientInstanceUpdate hook {}", ok ? "OK" : "FAILED");
+    } else {
+        log.error("HybridLOD: ClientInstanceUpdate signature NOT FOUND — wrong MC version?");
     }
 
     if (g_resolved.renderLevel && g_tessBegin && g_tessVertex && g_renderMesh) {
@@ -386,7 +405,7 @@ bool installHooks(LodManager& manager) {
         log.info("HybridLOD: RenderLevel terrain hook {}",
                  g_renderLevelHook.installed() ? "OK" : "FAILED");
     } else {
-        log.warn("HybridLOD: render path incomplete — meshes will generate but may not draw");
+        log.warn("HybridLOD: render path incomplete — meshes may generate but will not draw");
     }
 
     return ok;
